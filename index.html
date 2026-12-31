@@ -52,13 +52,30 @@
 
     <style>
         /* Estilos base y optimizaciones para pantalla completa / móvil */
-        body {
+        html, body {
             background-color: #000000;
             color: #ffffff;
             overflow: hidden;
+            height: 100vh;
+            height: 100dvh; /* Altura dinámica real en móviles (evita que la barra del navegador corte los botones) */
+            width: 100vw;
             touch-action: manipulation;
             -webkit-user-select: none;
             user-select: none;
+        }
+
+        /* Respetar notch / barra inferior en iOS y Android */
+        #timer-screen {
+            height: 100%;
+            width: 100%;
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+            padding-right: max(0.75rem, env(safe-area-inset-right));
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
         }
 
         /* Animación suave para el cambio de color de fase */
@@ -66,12 +83,12 @@
             transition: background-color 0.35s ease, color 0.35s ease;
         }
 
-        /* Números gigantes adaptables con clamp para portrait y landscape */
+        /* Números gigantes adaptables: escalan usando el mínimo entre ancho y alto disponible */
         .big-timer {
             font-variant-numeric: tabular-nums;
             font-feature-settings: "tnum" 1, "zero" 1;
             line-height: 0.9;
-            font-size: clamp(5rem, 25vw, 16rem);
+            font-size: clamp(3.5rem, min(22vw, 24dvh), 15rem);
         }
 
         /* Asegurar ancho fijo en todos los contadores numéricos secundarios */
@@ -80,9 +97,27 @@
             font-feature-settings: "tnum" 1;
         }
 
-        @media (orientation: landscape) and (max-height: 600px) {
+        /* Botones de control fluidos según el alto disponible */
+        .ctrl-btn-sm {
+            padding: clamp(0.55rem, 1.8dvh, 1rem);
+        }
+        .ctrl-btn-play {
+            width: clamp(3.75rem, 12dvh, 6rem);
+            height: clamp(3.75rem, 12dvh, 6rem);
+        }
+
+        /* Ajuste fino para horizontal en pantallas bajas (móviles en landscape) */
+        @media (orientation: landscape) and (max-height: 520px) {
             .big-timer {
-                font-size: clamp(4.2rem, 30vh, 13rem);
+                font-size: clamp(3rem, 30dvh, 10rem);
+            }
+            .stats-box {
+                padding: 0.4rem 0.75rem !important;
+                margin-top: 0.4rem !important;
+            }
+            .phase-badge-box {
+                margin-bottom: 0.25rem !important;
+                padding: 0.2rem 1rem !important;
             }
         }
 
@@ -108,50 +143,50 @@
         }
     </style>
 </head>
-<body class="h-screen w-screen flex flex-col font-sans bg-black text-white">
+<body class="font-sans bg-black text-white">
 
     <!-- Manifest PWA inyectado dinámicamente vía JS -->
 
     <!-- ==================== PANTALLA PRINCIPAL DEL TEMPORIZADOR ==================== -->
-    <div id="timer-screen" class="relative flex flex-col justify-between h-full w-full bg-zinc-950 phase-transition p-4 sm:p-6">
+    <div id="timer-screen" class="relative bg-zinc-950 phase-transition">
         
         <!-- Barra Superior: Nombre de Rutina, Audio, Config y Presets -->
-        <header class="flex items-center justify-between gap-2 z-10 w-full">
-            <div class="flex items-center gap-3 min-w-0">
-                <button onclick="openModal('presets-modal')" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition flex items-center gap-2 text-sm font-bold" title="Mis Rutinas">
+        <header class="flex items-center justify-between gap-2 z-10 w-full shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <button onclick="openModal('presets-modal')" class="p-2.5 sm:p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition flex items-center gap-2 text-sm font-bold" title="Mis Rutinas">
                     <i data-lucide="list" class="w-5 h-5"></i>
                     <span class="hidden sm:inline truncate max-w-[160px]" id="current-routine-name">Funcional Hiit 40/20</span>
                 </button>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2">
                 <!-- Botón de Estado de Sonido -->
-                <button id="mute-btn" onclick="toggleMute()" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Silenciar / Activar Audio">
+                <button id="mute-btn" onclick="toggleMute()" class="p-2.5 sm:p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Silenciar / Activar Audio">
                     <i data-lucide="volume-2" class="w-5 h-5" id="mute-icon"></i>
                 </button>
                 
                 <!-- Botón Editar Rutina Actual -->
-                <button onclick="openEditorModal(currentWorkout)" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Configurar Rutina">
+                <button onclick="openEditorModal(currentWorkout)" class="p-2.5 sm:p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Configurar Rutina">
                     <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
                 </button>
 
-                <!-- Botón Pantalla Completa -->
-                <button onclick="toggleFullScreen()" class="hidden sm:flex p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Pantalla Completa">
+                <!-- Botón Pantalla Completa (visible en móvil y escritorio) -->
+                <button onclick="toggleFullScreen()" class="flex p-2.5 sm:p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Pantalla Completa">
                     <i data-lucide="maximize" class="w-5 h-5"></i>
                 </button>
             </div>
         </header>
 
         <!-- Área Central: Indicadores de Fase, Reloj Gigante y Barra de Progreso -->
-        <main class="flex-1 flex flex-col items-center justify-center w-full relative my-2">
+        <main class="flex-1 min-h-0 flex flex-col items-center justify-center w-full relative overflow-hidden">
             
             <!-- Layout adaptable: en portrait vertical, en landscape aprovecha el ancho -->
             <div class="w-full max-w-6xl flex flex-col items-center justify-center text-center">
                 
                 <!-- Etiqueta de Fase Actual (Ej: TRABAJO, DESCANSO, CALENTAMIENTO) -->
-                <div id="phase-badge" class="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-black/30 backdrop-blur-md mb-2 sm:mb-4 border border-white/10">
-                    <span id="phase-dot" class="w-3 h-3 rounded-full bg-zinc-400"></span>
-                    <span id="phase-label" class="text-lg sm:text-2xl font-black tracking-widest uppercase">LISTO</span>
+                <div id="phase-badge" class="phase-badge-box inline-flex items-center gap-2 px-4 sm:px-5 py-1 sm:py-1.5 rounded-full bg-black/30 backdrop-blur-md mb-1 sm:mb-3 border border-white/10">
+                    <span id="phase-dot" class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-zinc-400"></span>
+                    <span id="phase-label" class="text-sm sm:text-2xl font-black tracking-widest uppercase">LISTO</span>
                 </div>
 
                 <!-- Reloj Digital Gigante -->
@@ -160,55 +195,55 @@
                 </div>
 
                 <!-- Contadores Secundarios: Bloque / Serie / Ronda / Total Restante -->
-                <div class="grid grid-cols-3 gap-3 sm:gap-8 w-full max-w-2xl mt-4 sm:mt-8 bg-black/25 backdrop-blur-md rounded-3xl p-3 sm:p-5 border border-white/10">
+                <div class="stats-box grid grid-cols-3 gap-2 sm:gap-8 w-full max-w-2xl mt-2 sm:mt-6 bg-black/25 backdrop-blur-md rounded-2xl sm:rounded-3xl p-2.5 sm:p-5 border border-white/10">
                     <div class="flex flex-col items-center">
-                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Serie / Rep</span>
-                        <span id="stat-set" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
+                        <span class="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Serie / Rep</span>
+                        <span id="stat-set" class="text-base sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
                     </div>
                     <div class="flex flex-col items-center border-x border-white/10">
-                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Ronda</span>
-                        <span id="stat-round" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
+                        <span class="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Ronda</span>
+                        <span id="stat-round" class="text-base sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
                     </div>
                     <div class="flex flex-col items-center">
-                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Restante</span>
-                        <span id="stat-remaining" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">00:00</span>
+                        <span class="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Restante</span>
+                        <span id="stat-remaining" class="text-base sm:text-3xl font-mono font-bold tabular-nums-strict">00:00</span>
                     </div>
                 </div>
 
                 <!-- Vista previa del siguiente bloque -->
-                <div class="mt-3 sm:mt-5 text-xs sm:text-sm font-semibold text-white/75 tracking-wide">
+                <div class="mt-2 sm:mt-4 text-[11px] sm:text-sm font-semibold text-white/75 tracking-wide">
                     Siguiente: <span id="next-phase-label" class="text-white font-bold uppercase">Calentamiento</span>
                 </div>
             </div>
         </main>
 
         <!-- Barra de Progreso Lineal + Controles Inferiores -->
-        <footer class="w-full max-w-4xl mx-auto flex flex-col gap-4 z-10">
+        <footer class="w-full max-w-4xl mx-auto flex flex-col gap-2.5 sm:gap-4 z-10 shrink-0 pt-1">
             <!-- Barra de progreso del bloque actual -->
-            <div class="w-full h-2.5 bg-black/40 rounded-full overflow-hidden backdrop-blur-sm">
+            <div class="w-full h-2 sm:h-2.5 bg-black/40 rounded-full overflow-hidden backdrop-blur-sm">
                 <div id="progress-bar" class="h-full bg-white rounded-full transition-all duration-100 ease-linear" style="width: 0%"></div>
             </div>
 
             <!-- Botones de Control (Reset, Anterior, Play/Pause, Siguiente) -->
-            <div class="flex items-center justify-center gap-4 sm:gap-6">
-                <button onclick="resetTimer()" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Reiniciar">
-                    <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+            <div class="flex items-center justify-center gap-3 sm:gap-6">
+                <button onclick="resetTimer()" class="ctrl-btn-sm bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Reiniciar">
+                    <i data-lucide="rotate-ccw" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
 
-                <button onclick="skipPhase(-1)" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Bloque Anterior">
-                    <i data-lucide="skip-back" class="w-6 h-6"></i>
+                <button onclick="skipPhase(-1)" class="ctrl-btn-sm bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Bloque Anterior">
+                    <i data-lucide="skip-back" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
 
-                <button id="play-pause-btn" onclick="toggleTimer()" class="w-20 h-20 sm:w-24 sm:h-24 bg-white text-black hover:bg-zinc-200 active:scale-95 rounded-full flex items-center justify-center shadow-2xl transition">
-                    <i data-lucide="play" class="w-9 h-9 sm:w-10 sm:h-10 fill-current ml-1" id="play-pause-icon"></i>
+                <button id="play-pause-btn" onclick="toggleTimer()" class="ctrl-btn-play bg-white text-black hover:bg-zinc-200 active:scale-95 rounded-full flex items-center justify-center shadow-2xl transition shrink-0">
+                    <i data-lucide="play" class="w-7 h-7 sm:w-10 sm:h-10 fill-current ml-1" id="play-pause-icon"></i>
                 </button>
 
-                <button onclick="skipPhase(1)" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Siguiente Bloque">
-                    <i data-lucide="skip-forward" class="w-6 h-6"></i>
+                <button onclick="skipPhase(1)" class="ctrl-btn-sm bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Siguiente Bloque">
+                    <i data-lucide="skip-forward" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
 
-                <button onclick="openModal('sound-modal')" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Ajustes de Sonido">
-                    <i data-lucide="bell-ring" class="w-6 h-6"></i>
+                <button onclick="openModal('sound-modal')" class="ctrl-btn-sm bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Ajustes de Sonido">
+                    <i data-lucide="bell-ring" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
             </div>
         </footer>
