@@ -1,0 +1,19 @@
+{
+  "name": "Timer+ Pro - Clases Grupales",
+  "short_name": "Timer+ Pro",
+  "description": "Temporizador de intervalos profesional para clases grupales de Funcional, GAP, CrossFit y Tabata.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

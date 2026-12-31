@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Timer+ Pro">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+    <title>Timer+ Pro | Clases Grupales</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono (estrictamente monoespaciada para evitar saltos en los números) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tone.js para feedback sonoro sintetizado -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                    },
+                    colors: {
+                        timer: {
+                            idle: '#111827',
+                            warmup: '#2563EB',    // Azul
+                            work: '#16A34A',      // Verde brillante
+                            rest: '#DC2626',      // Rojo intenso
+                            roundRest: '#EA580C', // Naranja
+                            cooldown: '#0891B2',  // Cian
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estilos base y optimizaciones para pantalla completa / móvil */
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            overflow: hidden;
+            touch-action: manipulation;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* Animación suave para el cambio de color de fase */
+        .phase-transition {
+            transition: background-color 0.35s ease, color 0.35s ease;
+        }
+
+        /* Números gigantes adaptables con clamp para portrait y landscape */
+        .big-timer {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum" 1, "zero" 1;
+            line-height: 0.9;
+            font-size: clamp(5rem, 25vw, 16rem);
+        }
+
+        /* Asegurar ancho fijo en todos los contadores numéricos secundarios */
+        .tabular-nums-strict {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum" 1;
+        }
+
+        @media (orientation: landscape) and (max-height: 600px) {
+            .big-timer {
+                font-size: clamp(4.2rem, 30vh, 13rem);
+            }
+        }
+
+        /* Scrollbar personalizada para modales */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111827;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 9999px;
+        }
+
+        /* Efecto de pulso cuando faltan 3 segundos */
+        @keyframes urgent-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        .animate-urgent {
+            animation: urgent-pulse 0.5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col font-sans bg-black text-white">
+
+    <!-- Manifest PWA inyectado dinámicamente vía JS -->
+
+    <!-- ==================== PANTALLA PRINCIPAL DEL TEMPORIZADOR ==================== -->
+    <div id="timer-screen" class="relative flex flex-col justify-between h-full w-full bg-zinc-950 phase-transition p-4 sm:p-6">
+        
+        <!-- Barra Superior: Nombre de Rutina, Audio, Config y Presets -->
+        <header class="flex items-center justify-between gap-2 z-10 w-full">
+            <div class="flex items-center gap-3 min-w-0">
+                <button onclick="openModal('presets-modal')" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition flex items-center gap-2 text-sm font-bold" title="Mis Rutinas">
+                    <i data-lucide="list" class="w-5 h-5"></i>
+                    <span class="hidden sm:inline truncate max-w-[160px]" id="current-routine-name">Funcional Hiit 40/20</span>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Botón de Estado de Sonido -->
+                <button id="mute-btn" onclick="toggleMute()" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Silenciar / Activar Audio">
+                    <i data-lucide="volume-2" class="w-5 h-5" id="mute-icon"></i>
+                </button>
+                
+                <!-- Botón Editar Rutina Actual -->
+                <button onclick="openEditorModal(currentWorkout)" class="p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Configurar Rutina">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Botón Pantalla Completa -->
+                <button onclick="toggleFullScreen()" class="hidden sm:flex p-3 bg-white/10 hover:bg-white/20 active:scale-95 rounded-2xl backdrop-blur-md transition" title="Pantalla Completa">
+                    <i data-lucide="maximize" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Área Central: Indicadores de Fase, Reloj Gigante y Barra de Progreso -->
+        <main class="flex-1 flex flex-col items-center justify-center w-full relative my-2">
+            
+            <!-- Layout adaptable: en portrait vertical, en landscape aprovecha el ancho -->
+            <div class="w-full max-w-6xl flex flex-col items-center justify-center text-center">
+                
+                <!-- Etiqueta de Fase Actual (Ej: TRABAJO, DESCANSO, CALENTAMIENTO) -->
+                <div id="phase-badge" class="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-black/30 backdrop-blur-md mb-2 sm:mb-4 border border-white/10">
+                    <span id="phase-dot" class="w-3 h-3 rounded-full bg-zinc-400"></span>
+                    <span id="phase-label" class="text-lg sm:text-2xl font-black tracking-widest uppercase">LISTO</span>
+                </div>
+
+                <!-- Reloj Digital Gigante -->
+                <div id="timer-display" class="big-timer font-mono font-bold tracking-tighter drop-shadow-2xl select-none cursor-pointer" onclick="toggleTimer()">
+                    00:00
+                </div>
+
+                <!-- Contadores Secundarios: Bloque / Serie / Ronda / Total Restante -->
+                <div class="grid grid-cols-3 gap-3 sm:gap-8 w-full max-w-2xl mt-4 sm:mt-8 bg-black/25 backdrop-blur-md rounded-3xl p-3 sm:p-5 border border-white/10">
+                    <div class="flex flex-col items-center">
+                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Serie / Rep</span>
+                        <span id="stat-set" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
+                    </div>
+                    <div class="flex flex-col items-center border-x border-white/10">
+                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Ronda</span>
+                        <span id="stat-round" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">0/0</span>
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Restante</span>
+                        <span id="stat-remaining" class="text-xl sm:text-3xl font-mono font-bold tabular-nums-strict">00:00</span>
+                    </div>
+                </div>
+
+                <!-- Vista previa del siguiente bloque -->
+                <div class="mt-3 sm:mt-5 text-xs sm:text-sm font-semibold text-white/75 tracking-wide">
+                    Siguiente: <span id="next-phase-label" class="text-white font-bold uppercase">Calentamiento</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- Barra de Progreso Lineal + Controles Inferiores -->
+        <footer class="w-full max-w-4xl mx-auto flex flex-col gap-4 z-10">
+            <!-- Barra de progreso del bloque actual -->
+            <div class="w-full h-2.5 bg-black/40 rounded-full overflow-hidden backdrop-blur-sm">
+                <div id="progress-bar" class="h-full bg-white rounded-full transition-all duration-100 ease-linear" style="width: 0%"></div>
+            </div>
+
+            <!-- Botones de Control (Reset, Anterior, Play/Pause, Siguiente) -->
+            <div class="flex items-center justify-center gap-4 sm:gap-6">
+                <button onclick="resetTimer()" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Reiniciar">
+                    <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+                </button>
+
+                <button onclick="skipPhase(-1)" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Bloque Anterior">
+                    <i data-lucide="skip-back" class="w-6 h-6"></i>
+                </button>
+
+                <button id="play-pause-btn" onclick="toggleTimer()" class="w-20 h-20 sm:w-24 sm:h-24 bg-white text-black hover:bg-zinc-200 active:scale-95 rounded-full flex items-center justify-center shadow-2xl transition">
+                    <i data-lucide="play" class="w-9 h-9 sm:w-10 sm:h-10 fill-current ml-1" id="play-pause-icon"></i>
+                </button>
+
+                <button onclick="skipPhase(1)" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Siguiente Bloque">
+                    <i data-lucide="skip-forward" class="w-6 h-6"></i>
+                </button>
+
+                <button onclick="openModal('sound-modal')" class="p-4 bg-white/10 hover:bg-white/20 active:scale-95 rounded-full backdrop-blur-md transition" title="Ajustes de Sonido">
+                    <i data-lucide="bell-ring" class="w-6 h-6"></i>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== MODAL: RUTINAS Y PRESETS ==================== -->
+    <div id="presets-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between p-5 border-b border-zinc-800">
+                <h2 class="text-xl font-bold flex items-center gap-2">
+                    <i data-lucide="dumbbell" class="w-5 h-5 text-green-500"></i>
+                    Mis Rutinas
+                </h2>
+                <button onclick="closeModal('presets-modal')" class="p-2 hover:bg-zinc-800 rounded-xl transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="p-4 overflow-y-auto flex-1 space-y-3" id="presets-list">
+                <!-- Generado dinámicamente -->
+            </div>
+
+            <div class="p-4 border-t border-zinc-800 bg-zinc-950/50">
+                <button onclick="createNewWorkout()" class="w-full py-3.5 bg-green-600 hover:bg-green-500 active:scale-[0.98] rounded-2xl font-bold flex items-center justify-center gap-2 transition">
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    Crear Nueva Rutina
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: EDITOR DE RUTINA ==================== -->
+    <div id="editor-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between p-5 border-b border-zinc-800">
+                <h2 class="text-xl font-bold flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-blue-500"></i>
+                    Configurar Rutina
+                </h2>
+                <button onclick="closeModal('editor-modal')" class="p-2 hover:bg-zinc-800 rounded-xl transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="editor-form" class="p-5 overflow-y-auto flex-1 space-y-4">
+                <input type="hidden" id="edit-id">
+                
+                <!-- Nombre -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Nombre de la Clase / Rutina</label>
+                    <input type="text" id="edit-name" required placeholder="Ej: GAP Intenso" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none focus:border-green-500">
+                </div>
+
+                <!-- Calentamiento y Enfriamiento -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-zinc-800">
+                        <label class="block text-[11px] font-bold uppercase text-blue-400 mb-1">Calentamiento (seg)</label>
+                        <input type="number" id="edit-warmup" min="0" max="3600" class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-zinc-800">
+                        <label class="block text-[11px] font-bold uppercase text-cyan-400 mb-1">Enfriamiento (seg)</label>
+                        <input type="number" id="edit-cooldown" min="0" max="3600" class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Trabajo y Descanso -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-green-900/50">
+                        <label class="block text-[11px] font-bold uppercase text-green-400 mb-1">Trabajo (seg)</label>
+                        <input type="number" id="edit-work" min="1" max="3600" required class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-red-900/50">
+                        <label class="block text-[11px] font-bold uppercase text-red-400 mb-1">Descanso (seg)</label>
+                        <input type="number" id="edit-rest" min="0" max="3600" required class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Series, Rondas y Descanso entre Rondas -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-zinc-800">
+                        <label class="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Series/Ronda</label>
+                        <input type="number" id="edit-sets" min="1" max="99" required class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-zinc-800">
+                        <label class="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Rondas</label>
+                        <input type="number" id="edit-rounds" min="1" max="99" required class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                    <div class="bg-zinc-950/60 p-3 rounded-2xl border border-orange-900/50">
+                        <label class="block text-[10px] font-bold uppercase text-orange-400 mb-1">Desc. Ronda</label>
+                        <input type="number" id="edit-round-rest" min="0" max="3600" class="w-full bg-transparent text-2xl font-mono font-bold text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Vista previa de duración total -->
+                <div class="flex items-center justify-between bg-zinc-800/50 px-4 py-3 rounded-xl text-sm">
+                    <span class="text-zinc-400 font-semibold">Duración Total Estimada:</span>
+                    <span id="edit-total-preview" class="font-mono font-bold text-lg text-white">00:00</span>
+                </div>
+            </form>
+
+            <div class="p-4 border-t border-zinc-800 bg-zinc-950/50 flex gap-3">
+                <button type="button" onclick="saveAndApplyWorkout()" class="flex-1 py-3.5 bg-green-600 hover:bg-green-500 active:scale-[0.98] rounded-2xl font-bold transition">
+                    Guardar y Cargar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CONFIGURACIÓN DE SONIDO ==================== -->
+    <div id="sound-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between p-5 border-b border-zinc-800">
+                <h2 class="text-xl font-bold flex items-center gap-2">
+                    <i data-lucide="volume-2" class="w-5 h-5 text-yellow-500"></i>
+                    Feedback Sonoro
+                </h2>
+                <button onclick="closeModal('sound-modal')" class="p-2 hover:bg-zinc-800 rounded-xl transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-5">
+                <!-- Cuenta regresiva antes de cambiar -->
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="font-bold text-sm">Cuenta regresiva final</p>
+                        <p class="text-xs text-zinc-400">Pitidos cortos antes de acabar cada bloque</p>
+                    </div>
+                    <select id="sound-countdown" onchange="saveSoundSettings()" class="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-bold focus:outline-none">
+                        <option value="0">Desactivado</option>
+                        <option value="3" selected>Últimos 3s</option>
+                        <option value="5">Últimos 5s</option>
+                    </select>
+                </div>
+
+                <!-- Tipo de sonido -->
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="font-bold text-sm">Estilo de Alerta</p>
+                        <p class="text-xs text-zinc-400">Tono al iniciar o cambiar de bloque</p>
+                    </div>
+                    <select id="sound-style" onchange="saveSoundSettings()" class="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-bold focus:outline-none">
+                        <option value="beep">Pitido Digital</option>
+                        <option value="bell">Campana de Boxeo</option>
+                        <option value="whistle">Silbato Agudo</option>
+                    </select>
+                </div>
+
+                <!-- Botón probar sonido -->
+                <button onclick="testSound()" class="w-full py-3 bg-zinc-800 hover:bg-zinc-700 active:scale-95 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition">
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    Probar Alerta de Inicio
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificación Toast (Sin usar alert) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-white text-black px-5 py-2.5 rounded-full font-bold text-sm shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        Guardado correctamente
+    </div>
+
+    <script>
+        // ==================== 1. REGISTRO DE SERVICE WORKER (MODO 100% OFFLINE) ====================
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => console.log('Service Worker registrado: modo offline listo.'))
+                    .catch((err) => console.warn('No se pudo registrar el Service Worker:', err));
+            });
+        }
+
+        // ==================== 2. DATOS PRECARGADOS (PRESETS) ====================
+        const DEFAULT_PRESETS = [
+            {
+                id: 'preset-tabata',
+                name: 'Tabata Clásico (HIIT)',
+                warmup: 15,
+                work: 20,
+                rest: 10,
+                sets: 8,
+                rounds: 1,
+                roundRest: 0,
+                cooldown: 30,
+                isDefault: true
+            },
+            {
+                id: 'preset-funcional',
+                name: 'Funcional 40/20',
+                warmup: 60,
+                work: 40,
+                rest: 20,
+                sets: 6,
+                rounds: 3,
+                roundRest: 60,
+                cooldown: 60,
+                isDefault: true
+            },
+            {
+                id: 'preset-gap',
+                name: 'GAP Quema & Tono',
+                warmup: 45,
+                work: 45,
+                rest: 15,
+                sets: 5,
+                rounds: 3,
+                roundRest: 45,
+                cooldown: 60,
+                isDefault: true
+            },
+            {
+                id: 'preset-crossfit-emom',
+                name: 'CrossFit EMOM 12\'',
+                warmup: 10,
+                work: 60,
+                rest: 0,
+                sets: 12,
+                rounds: 1,
+                roundRest: 0,
+                cooldown: 0,
+                isDefault: true
+            },
+            {
+                id: 'preset-box',
+                name: 'Boxeo / Combat 3x1',
+                warmup: 10,
+                work: 180,
+                rest: 60,
+                sets: 1,
+                rounds: 4,
+                roundRest: 0,
+                cooldown: 30,
+                isDefault: true
+            }
+        ];
+
+        // Estado global
+        let workouts = JSON.parse(localStorage.getItem('timer_plus_workouts')) || DEFAULT_PRESETS;
+        let soundSettings = JSON.parse(localStorage.getItem('timer_plus_sound')) || {
+            muted: false,
+            countdownSeconds: 3,
+            style: 'beep'
+        };
+
+        let currentWorkout = workouts[1]; // Por defecto Funcional 40/20
+        let timeline = [];
+        let currentIndex = 0;
+        let timeLeft = 0;
+        let isRunning = false;
+        let intervalId = null;
+        let wakeLock = null;
+
+        // ==================== 3. SÍNTESIS DE SONIDO (TONE.JS) ====================
+        let synth = null;
+        let bellSynth = null;
+
+        function initAudio() {
+            if (!synth) {
+                synth = new Tone.Synth().toDestination();
+                bellSynth = new Tone.MetalSynth({
+                    frequency: 200,
+                    envelope: { attack: 0.001, decay: 1.2, release: 0.4 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).toDestination();
+            }
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        function playSound(type) {
+            if (soundSettings.muted) return;
+            initAudio();
+
+            const now = Tone.now();
+            if (type === 'countdown') {
+                // Pitido corto de advertencia (3, 2, 1)
+                synth.triggerAttackRelease("G5", "0.1", now);
+            } else if (type === 'start' || type === 'end') {
+                if (soundSettings.style === 'bell') {
+                    bellSynth.triggerAttackRelease("C4", "0.8", now);
+                } else if (soundSettings.style === 'whistle') {
+                    synth.triggerAttackRelease("C7", "0.25", now);
+                    synth.triggerAttackRelease("D7", "0.25", now + 0.1);
+                } else {
+                    // Beep digital doble clásico
+                    synth.triggerAttackRelease("C6", "0.18", now);
+                    synth.triggerAttackRelease("C6", "0.28", now + 0.22);
+                }
+            } else if (type === 'finish') {
+                // Fanfarria corta de finalización
+                synth.triggerAttackRelease("C5", "0.15", now);
+                synth.triggerAttackRelease("E5", "0.15", now + 0.18);
+                synth.triggerAttackRelease("G5", "0.15", now + 0.36);
+                synth.triggerAttackRelease("C6", "0.5", now + 0.54);
+            }
+        }
+
+        function testSound() {
+            initAudio();
+            playSound('start');
+        }
+
+        function toggleMute() {
+            soundSettings.muted = !soundSettings.muted;
+            saveSoundSettings();
+            updateMuteIcon();
+        }
+
+        function updateMuteIcon() {
+            const icon = document.getElementById('mute-icon');
+            icon.setAttribute('data-lucide', soundSettings.muted ? 'volume-x' : 'volume-2');
+            lucide.createIcons();
+        }
+
+        function saveSoundSettings() {
+            soundSettings.countdownSeconds = parseInt(document.getElementById('sound-countdown').value);
+            soundSettings.style = document.getElementById('sound-style').value;
+            localStorage.setItem('timer_plus_sound', JSON.stringify(soundSettings));
+        }
+
+        // ==================== 4. CONSTRUCCIÓN DE LA LÍNEA DE TIEMPO ====================
+        function buildTimeline(w) {
+            const blocks = [];
+            if (w.warmup > 0) {
+                blocks.push({ type: 'warmup', label: 'CALENTAMIENTO', duration: w.warmup, set: 0, round: 0, color: 'bg-timer-warmup' });
+            }
+
+            for (let r = 1; r <= w.rounds; r++) {
+                for (let s = 1; s <= w.sets; s++) {
+                    blocks.push({ type: 'work', label: 'TRABAJO', duration: w.work, set: s, round: r, color: 'bg-timer-work' });
+                    // Descanso entre series (excepto en la última serie de la ronda)
+                    if (w.rest > 0 && s < w.sets) {
+                        blocks.push({ type: 'rest', label: 'DESCANSO', duration: w.rest, set: s, round: r, color: 'bg-timer-rest' });
+                    }
+                }
+                // Descanso entre rondas (excepto en la última ronda)
+                if (w.roundRest > 0 && r < w.rounds) {
+                    blocks.push({ type: 'roundRest', label: 'DESC. RONDA', duration: w.roundRest, set: w.sets, round: r, color: 'bg-timer-roundRest' });
+                }
+            }
+
+            if (w.cooldown > 0) {
+                blocks.push({ type: 'cooldown', label: 'ENFRIAMIENTO', duration: w.cooldown, set: w.sets, round: w.rounds, color: 'bg-timer-cooldown' });
+            }
+            return blocks;
+        }
+
+        function getTotalDuration(w) {
+            return buildTimeline(w).reduce((sum, b) => sum + b.duration, 0);
+        }
+
+        function getRemainingTotalTime() {
+            if (!timeline.length || currentIndex >= timeline.length) return 0;
+            let rem = timeLeft;
+            for (let i = currentIndex + 1; i < timeline.length; i++) {
+                rem += timeline[i].duration;
+            }
+            return rem;
+        }
+
+        function formatTime(sec) {
+            if (sec < 0) sec = 0;
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        // ==================== 5. CONTROL DEL TEMPORIZADOR ====================
+        function loadWorkout(w) {
+            stopTimer();
+            currentWorkout = w;
+            timeline = buildTimeline(w);
+            currentIndex = 0;
+            timeLeft = timeline.length ? timeline[0].duration : 0;
+            document.getElementById('current-routine-name').textContent = w.name;
+            updateUI(true);
+        }
+
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (err) {}
+        }
+
+        function releaseWakeLock() {
+            if (wakeLock) {
+                wakeLock.release().then(() => wakeLock = null);
+            }
+        }
+
+        function toggleTimer() {
+            initAudio();
+            if (isRunning) {
+                stopTimer();
+            } else {
+                if (currentIndex >= timeline.length) {
+                    resetTimer();
+                }
+                startTimer();
+            }
+        }
+
+        function startTimer() {
+            if (!timeline.length) return;
+            isRunning = true;
+            requestWakeLock();
+            updatePlayIcon();
+            updateUI();
+
+            // Si empieza desde el inicio del bloque, tocar alerta de inicio
+            if (timeLeft === timeline[currentIndex].duration) {
+                playSound('start');
+            }
+
+            intervalId = setInterval(() => {
+                timeLeft--;
+
+                // Alertas de cuenta regresiva
+                if (timeLeft > 0 && timeLeft <= soundSettings.countdownSeconds) {
+                    playSound('countdown');
+                }
+
+                if (timeLeft < 0) {
+                    currentIndex++;
+                    if (currentIndex >= timeline.length) {
+                        // Rutina terminada
+                        finishWorkout();
+                        return;
+                    }
+                    timeLeft = timeline[currentIndex].duration;
+                    playSound('start');
+                }
+
+                updateUI();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            isRunning = false;
+            clearInterval(intervalId);
+            intervalId = null;
+            releaseWakeLock();
+            updatePlayIcon();
+        }
+
+        function resetTimer() {
+            stopTimer();
+            currentIndex = 0;
+            timeLeft = timeline.length ? timeline[0].duration : 0;
+            updateUI(true);
+        }
+
+        function skipPhase(dir) {
+            const newIndex = currentIndex + dir;
+            if (newIndex >= 0 && newIndex < timeline.length) {
+                currentIndex = newIndex;
+                timeLeft = timeline[currentIndex].duration;
+                if (isRunning) playSound('start');
+                updateUI();
+            }
+        }
+
+        function finishWorkout() {
+            stopTimer();
+            playSound('finish');
+            const screen = document.getElementById('timer-screen');
+            screen.className = 'relative flex flex-col justify-between h-full w-full bg-zinc-950 phase-transition p-4 sm:p-6';
+            document.getElementById('phase-label').textContent = '¡COMPLETADO!';
+            document.getElementById('phase-dot').className = 'w-3 h-3 rounded-full bg-green-400';
+            document.getElementById('timer-display').textContent = '00:00';
+            document.getElementById('timer-display').classList.remove('animate-urgent');
+            document.getElementById('progress-bar').style.width = '100%';
+            document.getElementById('next-phase-label').textContent = 'FIN';
+            showToast('¡Excelente clase! Rutina finalizada');
+        }
+
+        function updatePlayIcon() {
+            const icon = document.getElementById('play-pause-icon');
+            if (isRunning) {
+                icon.setAttribute('data-lucide', 'pause');
+                icon.classList.remove('ml-1');
+            } else {
+                icon.setAttribute('data-lucide', 'play');
+                icon.classList.add('ml-1');
+            }
+            lucide.createIcons();
+        }
+
+        function updateUI(isReset = false) {
+            const screen = document.getElementById('timer-screen');
+            const display = document.getElementById('timer-display');
+            const block = timeline[currentIndex] || timeline[0];
+            if (!block) return;
+
+            // Color de fondo según fase (Estilo Timer+)
+            if (isReset && !isRunning) {
+                screen.className = 'relative flex flex-col justify-between h-full w-full bg-zinc-950 phase-transition p-4 sm:p-6';
+                document.getElementById('phase-label').textContent = 'LISTO';
+                document.getElementById('phase-dot').className = 'w-3 h-3 rounded-full bg-zinc-400';
+            } else {
+                screen.className = `relative flex flex-col justify-between h-full w-full ${block.color} phase-transition p-4 sm:p-6`;
+                document.getElementById('phase-label').textContent = block.label;
+                document.getElementById('phase-dot').className = 'w-3 h-3 rounded-full bg-white animate-pulse';
+            }
+
+            display.textContent = formatTime(timeLeft);
+
+            // Pulso urgente en los últimos 3 segundos
+            if (isRunning && timeLeft <= 3 && timeLeft > 0) {
+                display.classList.add('animate-urgent');
+            } else {
+                display.classList.remove('animate-urgent');
+            }
+
+            // Estadísticas
+            document.getElementById('stat-set').textContent = `${block.set}/${currentWorkout.sets}`;
+            document.getElementById('stat-round').textContent = `${block.round}/${currentWorkout.rounds}`;
+            document.getElementById('stat-remaining').textContent = formatTime(getRemainingTotalTime());
+
+            // Siguiente fase
+            const nextBlock = timeline[currentIndex + 1];
+            document.getElementById('next-phase-label').textContent = nextBlock ? nextBlock.label : 'FIN';
+
+            // Barra de progreso
+            const progress = block.duration > 0 ? ((block.duration - timeLeft) / block.duration) * 100 : 0;
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+        }
+
+        // ==================== 6. MODALES, CRUD Y ALMACENAMIENTO ====================
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+            if (id === 'presets-modal') renderPresetsList();
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function renderPresetsList() {
+            const container = document.getElementById('presets-list');
+            container.innerHTML = '';
+
+            workouts.forEach(w => {
+                const isSelected = w.id === currentWorkout.id;
+                const total = formatTime(getTotalDuration(w));
+                const card = document.createElement('div');
+                card.className = `flex items-center justify-between p-4 rounded-2xl border transition cursor-pointer ${
+                    isSelected ? 'bg-green-950/40 border-green-500/60' : 'bg-zinc-950 border-zinc-800 hover:border-zinc-600'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex-1 min-w-0 pr-3" onclick="selectWorkout('${w.id}')">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-bold text-base truncate">${w.name}</h3>
+                            ${isSelected ? '<span class="text-[10px] bg-green-600 text-white px-2 py-0.5 rounded-full font-bold">ACTIVA</span>' : ''}
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1 font-mono">
+                            ${w.work}s ON / ${w.rest}s OFF • ${w.sets}x${w.rounds} • Total: ${total}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="openEditorModalById('${w.id}')" class="p-2.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-xl transition" title="Editar">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
+                        ${!w.isDefault ? `
+                        <button onclick="deleteWorkout('${w.id}')" class="p-2.5 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 rounded-xl transition" title="Eliminar">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>` : ''}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function selectWorkout(id) {
+            const w = workouts.find(item => item.id === id);
+            if (w) {
+                loadWorkout(w);
+                closeModal('presets-modal');
+                showToast(`Cargada: ${w.name}`);
+            }
+        }
+
+        function createNewWorkout() {
+            closeModal('presets-modal');
+            openEditorModal({
+                id: 'custom-' + Date.now(),
+                name: 'Mi Nueva Rutina',
+                warmup: 30,
+                work: 40,
+                rest: 20,
+                sets: 5,
+                rounds: 3,
+                roundRest: 60,
+                cooldown: 30,
+                isDefault: false
+            });
+        }
+
+        function openEditorModalById(id) {
+            const w = workouts.find(item => item.id === id);
+            if (w) {
+                closeModal('presets-modal');
+                openEditorModal(w);
+            }
+        }
+
+        function openEditorModal(w) {
+            document.getElementById('edit-id').value = w.id;
+            document.getElementById('edit-name').value = w.name;
+            document.getElementById('edit-warmup').value = w.warmup;
+            document.getElementById('edit-cooldown').value = w.cooldown;
+            document.getElementById('edit-work').value = w.work;
+            document.getElementById('edit-rest').value = w.rest;
+            document.getElementById('edit-sets').value = w.sets;
+            document.getElementById('edit-rounds').value = w.rounds;
+            document.getElementById('edit-round-rest').value = w.roundRest;
+            updateEditorPreview();
+            openModal('editor-modal');
+        }
+
+        function updateEditorPreview() {
+            const temp = {
+                warmup: parseInt(document.getElementById('edit-warmup').value) || 0,
+                cooldown: parseInt(document.getElementById('edit-cooldown').value) || 0,
+                work: parseInt(document.getElementById('edit-work').value) || 1,
+                rest: parseInt(document.getElementById('edit-rest').value) || 0,
+                sets: parseInt(document.getElementById('edit-sets').value) || 1,
+                rounds: parseInt(document.getElementById('edit-rounds').value) || 1,
+                roundRest: parseInt(document.getElementById('edit-round-rest').value) || 0,
+            };
+            document.getElementById('edit-total-preview').textContent = formatTime(getTotalDuration(temp));
+        }
+
+        function saveAndApplyWorkout() {
+            const id = document.getElementById('edit-id').value;
+            const name = document.getElementById('edit-name').value.trim() || 'Rutina sin nombre';
+            const updated = {
+                id,
+                name,
+                warmup: parseInt(document.getElementById('edit-warmup').value) || 0,
+                cooldown: parseInt(document.getElementById('edit-cooldown').value) || 0,
+                work: Math.max(1, parseInt(document.getElementById('edit-work').value) || 1),
+                rest: parseInt(document.getElementById('edit-rest').value) || 0,
+                sets: Math.max(1, parseInt(document.getElementById('edit-sets').value) || 1),
+                rounds: Math.max(1, parseInt(document.getElementById('edit-rounds').value) || 1),
+                roundRest: parseInt(document.getElementById('edit-round-rest').value) || 0,
+                isDefault: false
+            };
+
+            const existingIdx = workouts.findIndex(w => w.id === id);
+            if (existingIdx >= 0) {
+                workouts[existingIdx] = { ...workouts[existingIdx], ...updated };
+            } else {
+                workouts.push(updated);
+            }
+
+            localStorage.setItem('timer_plus_workouts', JSON.stringify(workouts));
+            loadWorkout(updated);
+            closeModal('editor-modal');
+            showToast('Rutina guardada');
+        }
+
+        function deleteWorkout(id) {
+            workouts = workouts.filter(w => w.id !== id);
+            localStorage.setItem('timer_plus_workouts', JSON.stringify(workouts));
+            if (currentWorkout.id === id) {
+                loadWorkout(workouts[0]);
+            }
+            renderPresetsList();
+            showToast('Rutina eliminada');
+        }
+
+        // ==================== 7. UTILIDADES ====================
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 2500);
+        }
+
+        // Escuchar cambios en el formulario para actualizar la duración total en vivo
+        document.getElementById('editor-form').addEventListener('input', updateEditorPreview);
+
+        // Inicialización al cargar
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            document.getElementById('sound-countdown').value = soundSettings.countdownSeconds;
+            document.getElementById('sound-style').value = soundSettings.style;
+            updateMuteIcon();
+            loadWorkout(currentWorkout);
+        });
+    </script>
+</body>
+</html>
