@@ -1,4 +1,4 @@
-const CACHE_NAME = "timer-plus-pro-v2";
+const CACHE_NAME = "timer-plus-pro-v3";
 
 // Recursos que se guardarán en caché para funcionar 100% offline
 const ASSETS_TO_CACHE = [
@@ -71,4 +71,3 @@ self.addEventListener("fetch", (event) => {
     }),
   );
 });
-

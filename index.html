@@ -108,16 +108,45 @@
 
         /* Ajuste fino para horizontal en pantallas bajas (móviles en landscape) */
         @media (orientation: landscape) and (max-height: 520px) {
+            .timer-hero-row {
+                flex-direction: row !important;
+                align-items: center !important;
+                justify-content: center !important;
+                width: 100%;
+                max-width: 100%;
+                gap: 1.25rem;
+            }
+            .next-phase-wrapper {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                justify-content: center;
+                text-align: left;
+                margin-top: 0 !important;
+                max-width: 30vw;
+            }
+            .next-phase-wrapper .next-phase-prefix {
+                display: block;
+                line-height: 1.1;
+                opacity: 0.7;
+            }
+            .next-phase-wrapper #next-phase-label {
+                display: block;
+                line-height: 1.15;
+                font-size: clamp(0.85rem, 4dvh, 1.25rem);
+                word-break: break-word;
+            }
             .big-timer {
-                font-size: clamp(3rem, 30dvh, 10rem);
+                flex: 0 0 auto;
+                font-size: clamp(3rem, 32dvh, 9.5rem);
             }
             .stats-box {
-                padding: 0.4rem 0.75rem !important;
-                margin-top: 0.4rem !important;
+                padding: 0.35rem 0.75rem !important;
+                margin-top: 0.35rem !important;
             }
             .phase-badge-box {
                 margin-bottom: 0.25rem !important;
-                padding: 0.2rem 1rem !important;
+                padding: 0.25rem 0.9rem !important;
             }
         }
 
@@ -183,15 +212,26 @@
             <!-- Layout adaptable: en portrait vertical, en landscape aprovecha el ancho -->
             <div class="w-full max-w-6xl flex flex-col items-center justify-center text-center">
                 
-                <!-- Etiqueta de Fase Actual (Ej: TRABAJO, DESCANSO, CALENTAMIENTO) -->
-                <div id="phase-badge" class="phase-badge-box inline-flex items-center gap-2 px-4 sm:px-5 py-1 sm:py-1.5 rounded-full bg-black/30 backdrop-blur-md mb-1 sm:mb-3 border border-white/10">
-                    <span id="phase-dot" class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-zinc-400"></span>
-                    <span id="phase-label" class="text-sm sm:text-2xl font-black tracking-widest uppercase">LISTO</span>
+                <!-- Etiqueta de Fase Actual: siempre arriba del reloj para que palabras largas como CALENTAMIENTO no se corten -->
+                <div class="phase-badge-wrapper w-full flex justify-center">
+                    <div id="phase-badge" class="phase-badge-box inline-flex items-center gap-2 px-4 sm:px-5 py-1 sm:py-1.5 rounded-full bg-black/30 backdrop-blur-md mb-1 sm:mb-3 border border-white/10 max-w-full">
+                        <span id="phase-dot" class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-zinc-400 shrink-0"></span>
+                        <span id="phase-label" class="text-sm sm:text-2xl font-black tracking-widest uppercase truncate">LISTO</span>
+                    </div>
                 </div>
 
-                <!-- Reloj Digital Gigante -->
-                <div id="timer-display" class="big-timer font-mono font-bold tracking-tighter drop-shadow-2xl select-none cursor-pointer" onclick="toggleTimer()">
-                    00:00
+                <!-- Fila principal: En vertical se apila (reloj -> siguiente); en horizontal bajo "Siguiente" pasa a la derecha -->
+                <div class="timer-hero-row flex flex-col items-center justify-center w-full">
+                    
+                    <!-- Reloj Digital Gigante -->
+                    <div id="timer-display" class="big-timer font-mono font-bold tracking-tighter drop-shadow-2xl select-none cursor-pointer" onclick="toggleTimer()">
+                        00:00
+                    </div>
+
+                    <!-- Vista previa del siguiente bloque (pasa a la derecha en horizontal bajo) -->
+                    <div class="next-phase-wrapper mt-2 sm:mt-4 text-[11px] sm:text-sm font-semibold text-white/75 tracking-wide">
+                        <span class="next-phase-prefix">Siguiente: </span><span id="next-phase-label" class="text-white font-bold uppercase">Calentamiento</span>
+                    </div>
                 </div>
 
                 <!-- Contadores Secundarios: Bloque / Serie / Ronda / Total Restante -->
@@ -208,11 +248,6 @@
                         <span class="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-white/60">Restante</span>
                         <span id="stat-remaining" class="text-base sm:text-3xl font-mono font-bold tabular-nums-strict">00:00</span>
                     </div>
-                </div>
-
-                <!-- Vista previa del siguiente bloque -->
-                <div class="mt-2 sm:mt-4 text-[11px] sm:text-sm font-semibold text-white/75 tracking-wide">
-                    Siguiente: <span id="next-phase-label" class="text-white font-bold uppercase">Calentamiento</span>
                 </div>
             </div>
         </main>
